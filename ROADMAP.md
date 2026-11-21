@@ -61,7 +61,7 @@
 - [x] **Progress prediction in the app:** each lift's estimated max in 4 weeks or on meet day, with an 80% range and goal verdict, worked out on the phone from the lifter's own logs (v2.8). *Still to do: use `analysis/progress_model.py` across many lifters once there are enough of them.*
 - [x] **GL standing** against OpenIPF results by sex, division and class (v2.4). Run `analysis/build_standing.py` to load the data.
 - [x] **Coach mode:** a coach builds programs, sends them to athletes, reads their logs, readiness and body data, and comments on workouts (v2.6). *Still to do: coach-only program drafts, group messages, and per-athlete pricing.*
-- [ ] **Video:** attach a set video, frame-by-frame review, bar path, maybe bar speed (VBT).
+- [x] **Video:** attach a set video, slow motion and frame-by-frame review, timestamped marks, share a clip with the coach (v2.9). *Still to do: bar path and bar speed (VBT), and automatic depth and lockout checks from the lift-judge model.*
 - [ ] **iOS build** (same Flutter code; needs a Mac and an Apple developer account).
 - [ ] **Watch app** (Wear OS first) for logging sets and the rest timer.
 - [x] **Localization:** Arabic (RTL) and English (v2.5). *Still to do: the few dynamic sentences, and Arabic exercise search.*

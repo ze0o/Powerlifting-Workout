@@ -16,6 +16,7 @@ import 'account_screen.dart' show timeAgo;
 import 'body_screen.dart';
 import 'program_screen.dart';
 import 'progress_screen.dart';
+import 'video_review_screen.dart';
 
 String _athleteName(BuildContext context, CoachLink l) =>
     l.athleteName.trim().isEmpty ? tr(context, 'Unnamed lifter') : l.athleteName.trim();
@@ -610,6 +611,24 @@ class _ExerciseReadOnly extends StatelessWidget {
   final Map<String, double> maxes;
   const _ExerciseReadOnly({required this.slot, required this.maxes});
 
+  /// Opens a clip the athlete shared (read-only marks).
+  Future<void> _watch(BuildContext context, SetVideo v, String title) async {
+    String? url;
+    try {
+      url = await CloudScope.read(context).setVideoUrl(v.remote);
+    } catch (_) {
+      url = null;
+    }
+    if (!context.mounted) return;
+    if (url == null) {
+      toast(context, 'The video could not be loaded. The athlete may have stopped sharing it.');
+      return;
+    }
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => VideoReviewScreen(title: title, url: url, marks: v.marks),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
@@ -652,6 +671,13 @@ class _ExerciseReadOnly extends StatelessWidget {
               if (slot.lift != null && r.x.status != 2 && estimatedMax(r.x.w, r.x.r, r.x.rpe) != null)
                 Text('e1RM ${fmt(r25(estimatedMax(r.x.w, r.x.r, r.x.rpe)!))}',
                     style: TextStyle(color: p.muted, fontSize: 12, fontFeatures: kTabular)),
+              if (r.x.video?.shared ?? false)
+                IconButton(
+                  tooltip: tr(context, 'Watch the video'),
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.play_circle_outline, color: p.blue),
+                  onPressed: () => _watch(context, r.x.video!, '${tr(context, slot.name)} · ${tr(context, 'Set {n}', {'n': r.i + 1})}'),
+                ),
             ]),
           ),
       ]),

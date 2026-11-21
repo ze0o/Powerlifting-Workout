@@ -505,6 +505,38 @@ class AppStore extends ChangeNotifier {
     _touch();
   }
 
+  /// The video on a set, if any.
+  SetVideo? setVideo(String workoutId, String slotId, int i) {
+    final s = _slot(workoutId, slotId);
+    if (s == null || i >= s.log.length) return null;
+    return s.log[i].video;
+  }
+
+  /// Attaches (or with null, detaches) a video to a set.
+  void setSetVideo(String workoutId, String slotId, int i, SetVideo? v) {
+    final s = _slot(workoutId, slotId);
+    if (s == null) return;
+    _row(s, i).video = v;
+    _touch(bump: true);
+  }
+
+  /// Changes a set's video in place (marks, length, shared path).
+  void updateSetVideo(String workoutId, String slotId, int i, void Function(SetVideo v) change) {
+    final v = setVideo(workoutId, slotId, i);
+    if (v == null) return;
+    change(v);
+    _touch();
+  }
+
+  /// Every video file this phone's data still points to.
+  Set<String> get videoFiles => {
+        for (final p in programs)
+          for (final w in p.workouts)
+            for (final e in w.exercises)
+              for (final x in e.log)
+                if (x.video != null && x.video!.local.isNotEmpty) x.video!.local
+      };
+
   /// Cycles a set's light: none → good lift → missed → none.
   void cycleSetStatus(String workoutId, String slotId, int i) {
     final s = _slot(workoutId, slotId);

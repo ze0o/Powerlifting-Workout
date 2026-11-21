@@ -12,7 +12,9 @@ import '../../core/store.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../../core/cloud.dart';
+import '../../core/videos.dart';
 import 'coach_screen.dart';
+import 'video_review_screen.dart';
 import 'exercise_editor.dart';
 import '../../l10n/l10n.dart';
 import '../motion.dart';
@@ -410,6 +412,8 @@ class ExerciseLogBlock extends StatelessWidget {
     }
     final textReps = s.plan.any((t) => !RegExp(r'^\d+$').hasMatch(t.reps));
     final k = '${workout.id}-${s.id}-${store.revision}';
+    // A camera button on each set of barbell and competition lifts.
+    final showVideo = videosSupported && (s.barbell || s.lift != null);
 
     Widget field(int i, String f, String value, String hint, TextInputType kb) => Expanded(
           child: TextFormField(
@@ -475,7 +479,7 @@ class ExerciseLogBlock extends StatelessWidget {
                   const SizedBox(width: 70),
                   for (final h in ['KG', 'REPS', 'RPE'])
                     Expanded(child: Center(child: Text(h, style: eyebrowStyle(context)))),
-                  const SizedBox(width: 36),
+                  SizedBox(width: showVideo ? 68 : 36),
                 ]),
                 const SizedBox(height: 4),
                 for (var i = 0; i < n; i++)
@@ -513,6 +517,13 @@ class ExerciseLogBlock extends StatelessWidget {
                             if (wasUnmarked) onSetDone?.call(s);
                           },
                         ),
+                        if (showVideo)
+                          SetVideoButton(
+                            workoutId: workout.id,
+                            slotId: s.id,
+                            index: i,
+                            title: '${tr(context, s.name)} · $label',
+                          ),
                       ]);
                     }),
                   ),

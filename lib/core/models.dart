@@ -56,14 +56,64 @@ class LoggedSet {
   String rpe;
   int status;
 
-  LoggedSet({this.w = '', this.r = '', this.rpe = '', this.status = 0});
+  /// A clip of this set (kept on the phone; optionally shared with the coach).
+  SetVideo? video;
 
-  bool get isEmpty => w.trim().isEmpty && r.trim().isEmpty && rpe.trim().isEmpty && status == 0;
+  LoggedSet({this.w = '', this.r = '', this.rpe = '', this.status = 0, this.video});
 
-  Map<String, dynamic> toJson() => {'w': w, 'r': r, 'rpe': rpe, if (status != 0) 's': status};
+  bool get isEmpty => w.trim().isEmpty && r.trim().isEmpty && rpe.trim().isEmpty && status == 0 && video == null;
 
-  factory LoggedSet.fromJson(Map<dynamic, dynamic> j) =>
-      LoggedSet(w: js(j['w']), r: js(j['r']), rpe: js(j['rpe']), status: ji(j['s']) ?? 0);
+  Map<String, dynamic> toJson() =>
+      {'w': w, 'r': r, 'rpe': rpe, if (status != 0) 's': status, if (video != null) 'vid': video!.toJson()};
+
+  factory LoggedSet.fromJson(Map<dynamic, dynamic> j) => LoggedSet(
+        w: js(j['w']),
+        r: js(j['r']),
+        rpe: js(j['rpe']),
+        status: ji(j['s']) ?? 0,
+        video: j['vid'] is Map ? SetVideo.fromJson(j['vid'] as Map) : null,
+      );
+}
+
+/// A timestamped note on a set video, e.g. "Depth" at 1.84 s.
+class VideoMark {
+  int ms;
+  String label;
+  VideoMark({required this.ms, required this.label});
+
+  Map<String, dynamic> toJson() => {'ms': ms, 'l': label};
+  factory VideoMark.fromJson(Map<dynamic, dynamic> j) => VideoMark(ms: ji(j['ms']) ?? 0, label: js(j['l']));
+}
+
+/// A set's video. [local] is the file on this phone (empty on other devices);
+/// [remote] is the path in the private set-videos bucket once shared with a coach.
+class SetVideo {
+  String id;
+  String local;
+  String remote;
+  int durationMs;
+  List<VideoMark> marks;
+
+  SetVideo({required this.id, this.local = '', this.remote = '', this.durationMs = 0, List<VideoMark>? marks})
+      : marks = marks ?? [];
+
+  bool get shared => remote.isNotEmpty;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        if (local.isNotEmpty) 'local': local,
+        if (remote.isNotEmpty) 'remote': remote,
+        if (durationMs > 0) 'ms': durationMs,
+        if (marks.isNotEmpty) 'marks': [for (final m in marks) m.toJson()],
+      };
+
+  factory SetVideo.fromJson(Map<dynamic, dynamic> j) => SetVideo(
+        id: js(j['id']).isEmpty ? uid('v') : js(j['id']),
+        local: js(j['local']),
+        remote: js(j['remote']),
+        durationMs: ji(j['ms']) ?? 0,
+        marks: [for (final m in jl(j['marks'])) if (m is Map) VideoMark.fromJson(m)],
+      );
 }
 
 // ---------- exercises ----------

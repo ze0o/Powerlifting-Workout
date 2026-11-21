@@ -9,8 +9,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'models.dart';
 import 'store.dart';
+import 'videos.dart';
 
-const kAppVersion = '2.8.0';
+const kAppVersion = '2.9.0';
 
 /// The project URL and the public (anon) key. Both are safe to ship in the app:
 /// row level security on the server limits every lifter to their own rows.
@@ -451,6 +452,50 @@ class CloudSync extends ChangeNotifier {
       return _err(e);
     }
   }
+
+  // ======================================================================
+  // set videos (private bucket set-videos, folder = the lifter's user id)
+  // ======================================================================
+
+  static const _videoBucket = 'set-videos';
+
+  /// Uploads a set's clip so the lifter's coaches can watch it. Returns the
+  /// storage path, or throws a message for the user.
+  Future<String> uploadSetVideo(SetVideo v) async {
+    final me = myId;
+    if (me == null) throw 'Sign in first.';
+    if (!await hasLocalFile(v)) throw 'This clip is not on this phone.';
+    final size = await localFileSize(v);
+    if (size > kMaxUploadBytes) {
+      throw 'This clip is larger than 50 MB, the limit for sharing. Trim it in your gallery app, or record at 720p.';
+    }
+    final dot = v.local.lastIndexOf('.');
+    final ext = dot > 0 ? v.local.substring(dot).toLowerCase() : '.mp4';
+    final path = '$me/${v.id}$ext';
+    try {
+      await _db.storage.from(_videoBucket).uploadBinary(
+            path,
+            await readLocalFile(v),
+            fileOptions: FileOptions(upsert: true, contentType: videoContentType(v.local)),
+          );
+      return path;
+    } on StorageException catch (e) {
+      throw e.statusCode == '413' ? 'The clip is too large to share (50 MB limit).' : e.message;
+    } catch (_) {
+      throw 'Could not reach the server. Check your internet connection.';
+    }
+  }
+
+  /// Removes a shared clip from the cloud (the phone keeps its copy).
+  Future<void> removeSetVideo(String path) async {
+    if (path.isEmpty) return;
+    try {
+      await _db.storage.from(_videoBucket).remove([path]);
+    } catch (_) {}
+  }
+
+  /// A link to watch a shared clip, valid for an hour.
+  Future<String> setVideoUrl(String path) => _db.storage.from(_videoBucket).createSignedUrl(path, 3600);
 
   @override
   void dispose() {

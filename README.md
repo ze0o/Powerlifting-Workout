@@ -1,4 +1,4 @@
-# Meet Prep Log v2.8
+# Meet Prep Log v2.9
 
 A powerlifting training log for Android, built with Flutter. It includes programs for beginner, intermediate and advanced lifters, plus a blank builder. Every workout can be edited. You log sets with RPE and referee lights, and the app tracks estimated maxes, your total with IPF GL points, and body composition. Coaches can follow their athletes, comment on workouts and send programs.
 
@@ -12,7 +12,7 @@ Everything you need to do by hand, in order. Each step links to the section with
 | 2 | `flutter pub get`, then `dart run flutter_launcher_icons` | Project folder | Done ([App icon](#app-icon)) |
 | 3 | INTERNET permission and the "Meet Prep Log" label in `AndroidManifest.xml` | `android/app/src/main/` | Done (v2.6) |
 | 4 | `flutter pub get`, `flutter analyze` and `flutter test` | Project folder | Each update |
-| 5 | Database migrations 0001, 0002, 0004, 0005, 0006 | Supabase | Done (applied for you) |
+| 5 | Database migrations 0001, 0002, 0004, 0005, 0006, 0007 | Supabase | Done (applied for you) |
 | 6 | Sync function `0003_sync_snapshot.sql` | Supabase → SQL Editor | Done (you ran it) |
 | 7 | Load the competition percentiles with `analysis/build_standing.py` | Your computer | To do ([Where you stand](#where-you-stand-data)) |
 | 8 | Turn email confirmation back on before going public | Supabase → Authentication | Later |
@@ -40,6 +40,25 @@ dart run flutter_launcher_icons
 ```
 
 This writes `android/app/src/main/res/mipmap-*` and `mipmap-anydpi-v26/ic_launcher.xml`. To change the icon, replace the three PNGs in `assets/icon/` (keep the plate inside the middle 61% of `foreground.png`, or launchers will crop it) and run the command again. `adaptive_icon_foreground_inset: 0` stops the tool adding extra padding, because the foreground already has it. iOS is off (`ios: false`) until there is an `ios/` folder.
+
+## What's new in v2.9: set videos
+
+Every set of a barbell or competition lift has a small **camera button** after the referee light.
+
+- **Record this set** (up to 60 s, rear camera) or **Choose from gallery**. The clip is copied into the app's own folder, so deleting it from the gallery later doesn't break the set.
+- **Watch and mark:** play at **0.25×, 0.5× or 1×**, step **one frame back or forward** (1/30 s), scrub the timeline, and tap a chip to drop a **timestamped mark**: Depth, Lockout, Bar off chest, Press command, Soft knees, Hitch, Bar speed, or your own words. Marks show as red ticks on the timeline; tap one to jump there.
+- **Share with your coach** (needs a linked coach): uploads that one clip to the private `set-videos` bucket. The coach sees a ▶ button on that set in your workout and can watch it with your marks. **Stop sharing** deletes the cloud copy; the phone keeps its copy.
+- **Remove video** deletes the app's copy (and the cloud copy if shared). Clips left over from deleted sets or workouts are cleaned up the next time the app starts.
+- The camera icon turns blue when a set has a clip, and becomes a cloud when it's shared.
+
+Limits and notes:
+- Sharing is limited to **50 MB per clip** (the Supabase free plan's file limit; the free plan has 1 GB of storage in total). A 1080p phone clip is roughly 15–25 MB per 10 seconds, so record just the lift. If a clip is too big, trim it in the gallery or record at 720p.
+- Videos aren't in the JSON backup or the cloud snapshot (only their marks and whether they're shared). A restored backup on a new phone can still play **shared** clips from the cloud.
+- Videos need the Android app; the web build shows a note instead.
+
+Database: `0007_set_videos.sql` (already applied) creates the private bucket and its rules. Files live at `<user id>/<video id>.mp4`; only the lifter can upload, replace or delete their own, and only the lifter and their linked coaches can watch them. These rules were tested with three fake accounts (lifter, coach, stranger) in a rolled-back transaction.
+
+New packages: `image_picker` (record or pick), `video_player` (playback), `path_provider` (the app's folder). Run `flutter pub get` after pulling.
 
 ## What's new in v2.8: progress prediction and smoother motion
 
@@ -274,6 +293,8 @@ Requires Flutter 3.22 or newer (Dart 3.4+).
 | `lib/ui/screens/meet_screen.dart` | Meet tab and meet-day mode |
 | `lib/core/predict.dart` | Progress prediction (weekly bests, weighted trend, slowing gains, 80% range) |
 | `lib/ui/screens/prediction_card.dart` | The Prediction card on the Progress tab |
+| `lib/core/videos.dart` | Set videos on the phone: record or pick, app folder, clean-up |
+| `lib/ui/screens/video_review_screen.dart` | Video viewer (slow motion, frame steps, marks) and the set's video sheet |
 | `lib/ui/motion.dart` | Page transitions, tab cross-fade, animated dialogs, count-up numbers |
 | `lib/ui/screens/coach_screen.dart` | Coach tab, athlete view, read-only workout, comments, send-program sheet, and the athlete's Coach panel |
 | `lib/l10n/l10n.dart`, `lib/l10n/ar.dart` | Arabic/English: `T()`, `tr()` and the Arabic dictionary |
@@ -282,6 +303,7 @@ Requires Flutter 3.22 or newer (Dart 3.4+).
 | `lib/ui/screens/` | Program, Workout (with rest timer and warm-ups), Exercise editor, Progress, Body, Athlete, Program picker, Tools, Onboarding |
 | `test/core_test.dart` | Tests for the maths, templates, JSON, coaching and competition features |
 | `test/l10n_test.dart` | Checks every Arabic entry keeps its `{placeholders}` |
+| `test/video_test.dart` | Set videos: JSON, attach and remove, never sent with a coach's program |
 | `test/predict_test.dart` | Prediction: minimum data, steady and flat trends, capped jumps, old data ignored, wider range further ahead |
 | `test/widget_test.dart` | Checks the light and dark themes build (replaces the counter test from `flutter create`) |
 

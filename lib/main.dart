@@ -15,13 +15,15 @@ import 'ui/screens/program_screen.dart';
 import 'ui/screens/progress_screen.dart';
 import 'ui/theme.dart';
 import 'ui/motion.dart';
+import 'core/videos.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final store = AppStore();
   final cloud = CloudSync(store);
   runApp(MeetPrepApp(store: store, cloud: cloud));
-  store.load();
+  // After loading, delete clips no set points to any more (removed sets or workouts).
+  store.load().then((_) => cleanOrphanVideos(store));
   cloud.init();
 }
 
