@@ -31,3 +31,5 @@ analysis/.venv/
 analysis/*.csv
 .env
 __pycache__/
+hs_err_pid*.log
+replay_pid*.log
