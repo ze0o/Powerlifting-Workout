@@ -33,3 +33,5 @@ analysis/*.csv
 __pycache__/
 hs_err_pid*.log
 replay_pid*.log
+hs_err_pid*.log
+replay_pid*.log
