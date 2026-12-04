@@ -132,7 +132,21 @@ class _AthleteScreenState extends State<AthleteScreen> {
       child: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
-          ScreenHeader(eyebrow: 'PROFILE · MAXES · PROGRAMS', title: pr.name.isEmpty ? 'ATHLETE' : pr.name.toUpperCase()),
+          ScreenHeader(
+            eyebrow: 'PROFILE · MAXES · PROGRAMS',
+            title: pr.name.isEmpty ? 'ATHLETE' : pr.name.toUpperCase(),
+            actions: [
+              // Quick light/dark switch; the Appearance panel below also offers "Auto" (follow the phone).
+              IconButton(
+                tooltip: tr(context, Theme.of(context).brightness == Brightness.dark ? 'Light mode' : 'Dark mode'),
+                icon: Icon(
+                  Theme.of(context).brightness == Brightness.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+                  color: p.onNavy,
+                ),
+                onPressed: () => store.setTheme(Theme.of(context).brightness == Brightness.dark ? 'light' : 'dark'),
+              ),
+            ],
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
             child: Column(
@@ -298,6 +312,22 @@ class _AthleteScreenState extends State<AthleteScreen> {
   Widget _language(BuildContext context, AppStore store) {
     return Panel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        T('APPEARANCE', style: headingStyle(context, size: 18)),
+        const SizedBox(height: 10),
+        ValueListenableBuilder<String>(
+          valueListenable: store.themeCode,
+          builder: (context, code, _) => SegmentedButton<String>(
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(value: 'system', icon: const Icon(Icons.phone_android, size: 18), label: Text(tr(context, 'Auto'))),
+              ButtonSegment(value: 'light', icon: const Icon(Icons.light_mode_outlined, size: 18), label: Text(tr(context, 'Light'))),
+              ButtonSegment(value: 'dark', icon: const Icon(Icons.dark_mode_outlined, size: 18), label: Text(tr(context, 'Dark'))),
+            ],
+            selected: {code},
+            onSelectionChanged: (s) => store.setTheme(s.first),
+          ),
+        ),
+        const SizedBox(height: 16),
         const T('LANGUAGE · اللغة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
         const SizedBox(height: 10),
         ValueListenableBuilder<String>(

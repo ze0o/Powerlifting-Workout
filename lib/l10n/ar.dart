@@ -22,6 +22,12 @@ const Map<String, String> kAr = {
   'Account': 'الحساب',
   'LANGUAGE · اللغة': 'اللغة · LANGUAGE',
   'Phone': 'لغة الهاتف',
+  'APPEARANCE': 'المظهر',
+  'Auto': 'تلقائي',
+  'Light': 'فاتح',
+  'Dark': 'داكن',
+  'Light mode': 'الوضع الفاتح',
+  'Dark mode': 'الوضع الداكن',
   'English': 'English',
 
   // ---------- lifts, levels, status ----------
@@ -58,6 +64,9 @@ const Map<String, String> kAr = {
   'Add workout': 'أضف حصة',
   'Weekly check-in': 'المتابعة الأسبوعية',
   'Week options': 'خيارات الأسبوع',
+  'Change start date': 'غيّر تاريخ البداية',
+  'Program start date': 'تاريخ بداية البرنامج',
+  'Program now starts {d}.': 'يبدأ البرنامج الآن في {d}.',
   'No workouts this week yet. Add one, then add exercises to it.': 'لا توجد حصص هذا الأسبوع. أضف حصة ثم أضف تمارينها.',
   'Pick a program for your level, or build your own from scratch.': 'اختر برنامجاً يناسب مستواك، أو ابنِ برنامجك من البداية.',
   'Choose a program': 'اختر برنامجاً',

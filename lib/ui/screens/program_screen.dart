@@ -65,6 +65,7 @@ class ProgramScreen extends StatelessWidget {
                   const PopupMenuItem(value: 'add', child: T('Add workout')),
                   PopupMenuItem(value: 'copy', enabled: w < prog.weeks, child: Text(tr(context, 'Copy this week to week {n}', {'n': w + 1}))),
                   const PopupMenuItem(value: 'checkin', child: T('Weekly check-in')),
+                  if (!store.readOnly) const PopupMenuItem(value: 'start', child: T('Change start date')),
                 ],
               ),
             ],
@@ -138,6 +139,14 @@ class ProgramScreen extends StatelessWidget {
       if (context.mounted) toast(context, 'Copied $n workout${n == 1 ? '' : 's'} to week ${w + 1}.');
     } else if (v == 'checkin') {
       await showCheckinSheet(context);
+    } else if (v == 'start') {
+      final prog = store.active;
+      if (prog == null) return;
+      final d = await pickIsoDate(context, prog.start.isEmpty ? todayIso() : prog.start,
+          help: tr(context, 'Program start date'));
+      if (d == null || d == prog.start) return;
+      store.setProgramStart(d);
+      if (context.mounted) toast(context, tr(context, 'Program now starts {d}.', {'d': shortDate(d)}));
     }
   }
 }

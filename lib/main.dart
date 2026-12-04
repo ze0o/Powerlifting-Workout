@@ -67,14 +67,19 @@ class _MeetPrepAppState extends State<MeetPrepApp> with WidgetsBindingObserver {
       store: widget.store,
       child: CloudScope(
         cloud: widget.cloud,
-        child: ValueListenableBuilder<String>(
-          valueListenable: widget.store.localeCode,
-          builder: (context, code, _) => MaterialApp(
+        child: ListenableBuilder(
+          listenable: Listenable.merge([widget.store.localeCode, widget.store.themeCode]),
+          builder: (context, _) => MaterialApp(
             title: 'Meet Prep Log',
             debugShowCheckedModeBanner: false,
             theme: buildTheme(Brightness.light),
             darkTheme: buildTheme(Brightness.dark),
-            locale: code == 'system' ? null : Locale(code),
+            themeMode: switch (widget.store.themeCode.value) {
+              'light' => ThemeMode.light,
+              'dark' => ThemeMode.dark,
+              _ => ThemeMode.system,
+            },
+            locale: widget.store.localeCode.value == 'system' ? null : Locale(widget.store.localeCode.value),
             supportedLocales: kSupportedLocales,
             localizationsDelegates: const [
               GlobalMaterialLocalizations.delegate,

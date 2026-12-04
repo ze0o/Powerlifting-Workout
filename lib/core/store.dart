@@ -58,6 +58,9 @@ class AppStore extends ChangeNotifier {
   /// App language: 'system', 'en' or 'ar'.
   final localeCode = ValueNotifier<String>('system');
 
+  /// App appearance: 'system', 'light' or 'dark'.
+  final themeCode = ValueNotifier<String>('system');
+
   /// Percentile tables from real competition results (cached separately from backups).
   final List<Percentiles> standing = [];
   String standingSource = '';
@@ -140,6 +143,7 @@ class AppStore extends ChangeNotifier {
         'gym': gym.toJson(),
         'meets': [for (final m in meets) m.toJson()],
         'locale': localeCode.value,
+        'theme': themeCode.value,
       };
 
   void _fromJson(Map<dynamic, dynamic> j) {
@@ -163,10 +167,17 @@ class AppStore extends ChangeNotifier {
     }
     final loc = js(j['locale']);
     localeCode.value = (loc == 'en' || loc == 'ar') ? loc : 'system';
+    final th = js(j['theme']);
+    themeCode.value = (th == 'light' || th == 'dark') ? th : 'system';
   }
 
   void setLocale(String code) {
     localeCode.value = code;
+    _touch(bump: true);
+  }
+
+  void setTheme(String code) {
+    themeCode.value = code;
     _touch(bump: true);
   }
 
@@ -311,6 +322,22 @@ class AppStore extends ChangeNotifier {
     if (name.trim().isNotEmpty) p.name = name.trim();
     programs.add(p);
     activeId = p.id;
+    _pickWeek();
+    _touch(bump: true);
+  }
+
+  /// Moves the active program to start on [start]. Workouts not logged yet
+  /// move by the same number of days; logged ones keep their dates.
+  void setProgramStart(String start) {
+    final p = active;
+    if (p == null || start.isEmpty) return;
+    final shift = p.start.isEmpty ? 0 : daysBetween(p.start, start);
+    p.start = start;
+    if (shift != 0) {
+      for (final w in p.workouts) {
+        if (!w.hasLog && w.date.isNotEmpty) w.date = addDays(w.date, shift);
+      }
+    }
     _pickWeek();
     _touch(bump: true);
   }
