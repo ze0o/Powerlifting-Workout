@@ -9,12 +9,142 @@ import '../../core/store.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../../core/cloud.dart';
+import '../../core/notify.dart';
 import 'account_screen.dart';
 import 'coach_screen.dart';
 import 'program_picker.dart';
 import 'tools_screen.dart';
 import '../../l10n/l10n.dart';
 import '../motion.dart';
+
+/// Workout reminders, meet countdown and the "rest over" alert.
+class RemindersPanel extends StatefulWidget {
+  const RemindersPanel({super.key});
+
+  @override
+  State<RemindersPanel> createState() => _RemindersPanelState();
+}
+
+class _RemindersPanelState extends State<RemindersPanel> with WidgetsBindingObserver {
+  bool exact = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _checkExact();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Back from Android settings: the exact-alarm permission may have changed.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _checkExact();
+  }
+
+  Future<void> _checkExact() async {
+    if (!Notifications.supported) return;
+    final v = await Notifications.instance.canExact();
+    if (mounted && v != exact) setState(() => exact = v);
+  }
+
+  /// Turns one reminder on or off. Turning on asks Android for permission first.
+  Future<void> _set(void Function(NotifyPrefs n, bool v) change, bool on) async {
+    final store = StoreScope.read(context);
+    if (on && !await Notifications.instance.requestPermission()) {
+      if (mounted) toast(context, tr(context, 'Notifications are off for this app. Turn them on in Android settings.'));
+      return;
+    }
+    store.updateNotify((n) => change(n, on));
+    await Notifications.instance.sync(store, force: true);
+    await _checkExact();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = StoreScope.of(context);
+    final p = Palette.of(context);
+    final n = store.notify;
+    final time = TimeOfDay(hour: n.minuteOfDay ~/ 60, minute: n.minuteOfDay % 60);
+    return Panel(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        T('REMINDERS', style: headingStyle(context, size: 18)),
+        const SizedBox(height: 4),
+        if (!Notifications.supported)
+          T('Reminders work in the Android app.', style: TextStyle(color: p.muted, fontSize: 12.5))
+        else ...[
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const T('Workout days'),
+            subtitle: const T('For example "Squat day today", on each training day.'),
+            value: n.workouts,
+            onChanged: (v) => _set((n, v) => n.workouts = v, v),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const T('Meet countdown'),
+            subtitle: const T('7 days out, weigh-in in 3 days, the day before and meet day.'),
+            value: n.meet,
+            onChanged: (v) => _set((n, v) => n.meet = v, v),
+          ),
+          if (n.workouts || n.meet)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const T('Remind me at'),
+              trailing: OutlinedButton(
+                onPressed: () async {
+                  final t = await showTimePicker(context: context, initialTime: time);
+                  if (t == null) return;
+                  store.updateNotify((n) => n.minuteOfDay = t.hour * 60 + t.minute);
+                  await Notifications.instance.sync(store, force: true);
+                },
+                child: Text(time.format(context), style: const TextStyle(fontFeatures: kTabular)),
+              ),
+            ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const T('Rest over'),
+            subtitle: const T('An alert when rest ends, even with the phone locked.'),
+            value: n.rest,
+            onChanged: (v) => _set((n, v) => n.rest = v, v),
+          ),
+          if (n.rest && !exact)
+            Container(
+              padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+              decoration: BoxDecoration(
+                color: p.warn.withAlpha(24),
+                border: Border.all(color: p.warn.withAlpha(120)),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(children: [
+                Icon(Icons.timer_off_outlined, color: p.warn, size: 18),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: T('Android may send the rest alert a little late. Allow exact timing to get it on the second.',
+                      style: TextStyle(fontSize: 12.5)),
+                ),
+                TextButton(onPressed: Notifications.instance.requestExact, child: const T('Allow')),
+              ]),
+            ),
+          if (n.any)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                icon: const Icon(Icons.notifications_active_outlined, size: 18),
+                label: const T('Send a test notification'),
+                onPressed: Notifications.instance.test,
+              ),
+            ),
+        ],
+      ]),
+    );
+  }
+}
 
 class AthleteScreen extends StatefulWidget {
   const AthleteScreen({super.key});
@@ -158,6 +288,10 @@ class _AthleteScreenState extends State<AthleteScreen> {
                 const SizedBox(height: 12),
                 _language(context, store),
                 const SizedBox(height: 12),
+                if (!store.readOnly) ...[
+                  const RemindersPanel(),
+                  const SizedBox(height: 12),
+                ],
                 Panel(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,

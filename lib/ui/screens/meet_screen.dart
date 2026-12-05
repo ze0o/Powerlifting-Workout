@@ -7,6 +7,7 @@ import '../../core/models.dart';
 import '../../core/store.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'share_cards.dart';
 import 'workout_screen.dart';
 import '../../l10n/l10n.dart';
 import '../motion.dart';
@@ -236,12 +237,21 @@ class _Countdown extends StatelessWidget {
               style: TextStyle(color: p.onNavy, fontWeight: FontWeight.w800)),
         ],
         const SizedBox(height: 12),
-        FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: p.red, foregroundColor: Colors.white),
-          icon: const Icon(Icons.flag, size: 18),
-          label: Text(meet.started ? 'Open meet day' : 'Start meet day'),
-          onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MeetDayScreen(meetId: meet.id))),
-        ),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: p.red, foregroundColor: Colors.white),
+            icon: const Icon(Icons.flag, size: 18),
+            label: Text(tr(context, meet.started ? 'Open meet day' : 'Start meet day')),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MeetDayScreen(meetId: meet.id))),
+          ),
+          if (meet.started)
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(foregroundColor: p.onNavy, side: BorderSide(color: p.onNavy.withAlpha(110))),
+              icon: const Icon(Icons.ios_share, size: 18),
+              label: const T('Share result'),
+              onPressed: () => shareMeet(context, meet),
+            ),
+        ]),
       ]),
     );
   }
@@ -588,7 +598,14 @@ class _MeetDayScreenState extends State<MeetDayScreen> {
     final k = 'md-${meet.id}-${store.revision}';
 
     return Scaffold(
-      appBar: AppBar(title: Text(meet.name)),
+      appBar: AppBar(title: Text(meet.name), actions: [
+        if (meet.started)
+          IconButton(
+            tooltip: tr(context, 'Share your result'),
+            icon: const Icon(Icons.ios_share),
+            onPressed: () => shareMeet(context, meet),
+          ),
+      ]),
       bottomNavigationBar: ValueListenableBuilder<DateTime?>(
         valueListenable: next,
         builder: (_, end, __) => end == null

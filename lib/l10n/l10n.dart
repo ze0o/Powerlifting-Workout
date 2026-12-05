@@ -16,6 +16,14 @@ String tr(BuildContext context, String en, [Map<String, Object?> args = const {}
   return s;
 }
 
+/// Translate without a BuildContext (notifications, share text). Follows the
+/// app language the last time a screen was built (see dateLang in calc.dart).
+String trNow(String lang, String en, [Map<String, Object?> args = const {}]) {
+  var s = lang == 'ar' ? (kAr[en] ?? en) : en;
+  args.forEach((k, v) => s = s.replaceAll('{$k}', '$v'));
+  return s;
+}
+
 /// A Text that translates itself. Drop-in for Text('literal') and still const.
 class T extends StatelessWidget {
   final String en;

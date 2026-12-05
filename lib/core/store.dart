@@ -20,6 +20,26 @@ typedef BodyTrend = ({double? avg7, double? prevAvg7, double? ratePerWeek, int p
 typedef AttemptPlan = ({double projected, String basis, List<double> attempts});
 typedef MeetAlignment = ({String? programMeetDate, int deltaDays, bool anyLogged});
 typedef Standing = ({double pct, int n, String label});
+typedef SetSuggestion = ({double kg, double current, double pct, String reason, String rpe, String target, int next});
+typedef LoggedExercise = ({String key, String name, int sessions});
+typedef ExerciseSession = ({
+  String date,
+  double? e1rm,
+  double? topKg,
+  String topReps,
+  double volume,
+  int bestReps,
+  int sets,
+});
+typedef TrainingDay =({double volume, int sets, List<Workout> workouts, bool missed, bool planned});
+typedef WeekSummary = ({
+  int sessions,
+  int done,
+  int sets,
+  double volume,
+  Map<String, ({double kg, String reps})> top,
+  double? readiness,
+});
 typedef WeekLoad = ({Map<String, int> sets, Map<String, int> prevSets, List<String> warnings});
 
 class AppStore extends ChangeNotifier {
@@ -53,7 +73,11 @@ class AppStore extends ChangeNotifier {
   final List<ExerciseDef> customExercises = [];
   final Map<String, CheckIn> checkins = {}; // "<programId>-<week>"
   GymPrefs gym = GymPrefs();
+  NotifyPrefs notify = NotifyPrefs();
   final List<Meet> meets = [];
+
+  /// Exercises shown on the Progress tab (see [exerciseKey]), in the order picked.
+  final List<String> trackedExercises = [];
 
   /// App language: 'system', 'en' or 'ar'.
   final localeCode = ValueNotifier<String>('system');
@@ -129,7 +153,9 @@ class AppStore extends ChangeNotifier {
     customExercises.clear();
     checkins.clear();
     gym = GymPrefs();
+    notify = NotifyPrefs();
     meets.clear();
+    trackedExercises.clear();
   }
 
   Map<String, dynamic> toJson() => {
@@ -141,6 +167,8 @@ class AppStore extends ChangeNotifier {
         'customExercises': [for (final d in customExercises) d.toJson()],
         'checkins': {for (final e in checkins.entries) e.key: e.value.toJson()},
         'gym': gym.toJson(),
+        'notify': notify.toJson(),
+        if (trackedExercises.isNotEmpty) 'tracked': trackedExercises,
         'meets': [for (final m in meets) m.toJson()],
         'locale': localeCode.value,
         'theme': themeCode.value,
@@ -162,6 +190,8 @@ class AppStore extends ChangeNotifier {
     }
     jm(j['checkins']).forEach((k, v) => checkins['$k'] = CheckIn.fromJson(jm(v)));
     gym = GymPrefs.fromJson(jm(j['gym']));
+    notify = NotifyPrefs.fromJson(jm(j['notify']));
+    trackedExercises.addAll([for (final k in jl(j['tracked'])) js(k)].where((k) => k.isNotEmpty));
     for (final m in jl(j['meets'])) {
       meets.add(Meet.fromJson(jm(m)));
     }
@@ -819,6 +849,71 @@ class AppStore extends ChangeNotifier {
     return out;
   }
 
+  /// Tips the lifter closed this session ("workoutId/slotId/set"). Not saved.
+  final Set<String> _dismissedTips = {};
+
+  /// After set [i] is logged harder or easier than planned, a weight for the next
+  /// set: about 2.5% lighter for 1 RPE over, 5% for 1.5+ over or a missed set,
+  /// and the same steps heavier when it felt 1+ RPE easier. Null when the plan
+  /// is fine, the next set is already logged or changed by hand, or there is no next set.
+  SetSuggestion? nextSetSuggestion(Workout w, ExerciseSlot s, int i) {
+    final next = i + 1;
+    if (readOnly || next >= s.plan.length || i >= s.log.length) return null;
+    if (!(s.barbell || s.lift != null || s.pctOf != null)) return null;
+    if (s.plan.any((t) => t.label.contains('attempt'))) return null;
+    if (_dismissedTips.contains('${w.id}/${s.id}/$next')) return null;
+
+    final maxes = maxesFor(w);
+    final t = s.plan[i], x = s.log[i];
+    final planned = s.targetKg(t, maxes);
+    final lifted = parseNum(x.w) ?? planned;
+    if (lifted == null || lifted <= 0) return null;
+
+    double pct;
+    String reason;
+    if (x.status == 2) {
+      pct = -0.05;
+      reason = 'missed';
+    } else {
+      final target = _rpeHigh(t.rpe), rpe = parseNum(x.rpe);
+      if (target == null || rpe == null || rpe < 5 || rpe > 10) return null;
+      final diff = rpe - target;
+      pct = diff >= 1.5 ? -0.05 : (diff >= 0.75 ? -0.025 : (diff <= -1.5 ? 0.05 : (diff <= -1 ? 0.025 : 0.0)));
+      if (pct == 0) return null;
+      reason = 'rpe';
+    }
+
+    // Leave the next set alone once it is logged or its weight was typed by hand.
+    final y = next < s.log.length ? s.log[next] : LoggedSet();
+    final nextPlanned = s.targetKg(s.plan[next], maxes);
+    if (y.status != 0 || y.rpe.trim().isNotEmpty) return null;
+    final typed = parseNum(y.w);
+    if (typed != null && (nextPlanned == null || (typed - nextPlanned).abs() > 0.01)) return null;
+
+    // Start from the next planned weight, corrected for how far today's set was off plan.
+    final base = nextPlanned == null
+        ? lifted
+        : (planned == null || planned <= 0 ? nextPlanned : nextPlanned * lifted / planned);
+    var kg = r25(base * (1 + pct));
+    if (kg == r25(base)) kg = r25(base) + (pct < 0 ? -2.5 : 2.5); // a change smaller than a plate step
+    final current = nextPlanned ?? lifted;
+    if ((kg - current).abs() < 0.01 || kg <= 0) return null;
+    return (kg: kg, current: current, pct: pct, reason: reason, rpe: x.rpe.trim(), target: t.rpe.trim(), next: next);
+  }
+
+  /// Puts the suggested weight in the next set.
+  void useSetSuggestion(String workoutId, String slotId, SetSuggestion tip) {
+    final s = _slot(workoutId, slotId);
+    if (s == null) return;
+    _row(s, tip.next).w = fmt(tip.kg);
+    _touch(bump: true);
+  }
+
+  void dismissSetSuggestion(String workoutId, String slotId, int next) {
+    _dismissedTips.add('$workoutId/$slotId/$next');
+    notifyListeners();
+  }
+
   void applyAdjustments(List<Adjustment> list) {
     final p = active;
     if (p == null || list.isEmpty) return;
@@ -1141,6 +1236,11 @@ class AppStore extends ChangeNotifier {
     _touch(bump: true);
   }
 
+  void updateNotify(void Function(NotifyPrefs n) change) {
+    change(notify);
+    _touch(bump: true);
+  }
+
   /// Rest after a set: longer for competition lifts and their % variations.
   int restFor(ExerciseSlot s) => (s.lift != null || s.pctOf != null) ? gym.restMain : gym.restAccessory;
 
@@ -1251,6 +1351,128 @@ class AppStore extends ChangeNotifier {
       }
     }
     return (done: done, planned: planned, volume: vol);
+  }
+
+  /// Training by day between [from] and [to] (ISO, inclusive), across every program.
+  /// Volume and sets count logged work; [missed] and [planned] only look at the
+  /// active program, so an old program you stopped doesn't fill the month with misses.
+  Map<String, TrainingDay> trainingDays(String from, String to) {
+    final out = <String, TrainingDay>{};
+    final today = todayIso();
+    for (final p in programs) {
+      for (final w in p.workouts) {
+        if (!_isIso(w.date) || w.date.compareTo(from) < 0 || w.date.compareTo(to) > 0) continue;
+        final isActive = p.id == activeId;
+        final logged = w.hasLog;
+        if (!logged && !isActive) continue;
+        final st = stats(w);
+        final prev = out[w.date];
+        out[w.date] = (
+          volume: (prev?.volume ?? 0) + (logged ? st.volume : 0),
+          sets: (prev?.sets ?? 0) + (logged ? st.done : 0),
+          workouts: [...?prev?.workouts, w],
+          missed: (prev?.missed ?? false) || (isActive && !logged && w.date.compareTo(today) < 0),
+          planned: (prev?.planned ?? false) || (isActive && !logged && w.date.compareTo(today) >= 0),
+        );
+      }
+    }
+    return out;
+  }
+
+  /// One week of the active program, for the weekly summary card.
+  WeekSummary weekSummary(int week) {
+    final list = workoutsInWeek(week);
+    var done = 0, sets = 0;
+    var volume = 0.0;
+    final top = <String, ({double kg, String reps})>{};
+    for (final w in list) {
+      if (w.completed || w.hasLog) done++;
+      final st = stats(w);
+      sets += st.done;
+      volume += st.volume;
+      for (final e in w.exercises) {
+        if (e.lift == null) continue;
+        for (final x in e.log) {
+          final kg = parseNum(x.w), reps = parseNum(x.r);
+          if (x.status == 2 || kg == null || reps == null || reps < 1) continue;
+          final cur = top[e.lift!];
+          if (cur == null || kg > cur.kg) top[e.lift!] = (kg: kg, reps: x.r.trim());
+        }
+      }
+    }
+    final readiness = [for (final w in list) if (w.readiness != null) w.readiness!.score];
+    return (
+      sessions: list.length,
+      done: done,
+      sets: sets,
+      volume: volume,
+      top: top,
+      readiness: readiness.isEmpty ? null : readiness.reduce((a, b) => a + b) / readiness.length,
+    );
+  }
+
+  // ---------- progress for any exercise ----------
+
+  /// What makes two slots "the same exercise" across workouts and programs:
+  /// the library id, or the name for slots without one.
+  static String exerciseKey(ExerciseSlot e) =>
+      e.defId.isNotEmpty ? e.defId : 'name:${e.name.trim().toLowerCase()}';
+
+  /// Every exercise with at least one logged set, most-trained first.
+  List<LoggedExercise> loggedExercises() {
+    final names = <String, String>{};
+    final days = <String, Set<String>>{};
+    for (final p in programs) {
+      for (final w in p.workouts) {
+        if (!_isIso(w.date)) continue;
+        for (final e in w.exercises) {
+          if (!e.log.any((x) => x.status != 2 && (parseNum(x.r) ?? 0) >= 1)) continue;
+          final k = exerciseKey(e);
+          names.putIfAbsent(k, () => e.name);
+          days.putIfAbsent(k, () => {}).add(w.date);
+        }
+      }
+    }
+    final out = [for (final k in names.keys) (key: k, name: names[k]!, sessions: days[k]!.length)];
+    out.sort((a, b) => b.sessions != a.sessions ? b.sessions.compareTo(a.sessions) : a.name.compareTo(b.name));
+    return out;
+  }
+
+  /// One exercise's history, one entry per training day, oldest first.
+  List<ExerciseSession> exerciseHistory(String key) {
+    final byDay = <String, ExerciseSession>{};
+    for (final p in programs) {
+      for (final w in p.workouts) {
+        if (!_isIso(w.date)) continue;
+        for (final e in w.exercises) {
+          if (exerciseKey(e) != key) continue;
+          for (final x in e.log) {
+            final reps = parseNum(x.r);
+            if (x.status == 2 || reps == null || reps < 1) continue;
+            final kg = parseNum(x.w);
+            final est = estimatedMax(x.w, x.r, x.rpe);
+            final cur = byDay[w.date] ??
+                (date: w.date, e1rm: null, topKg: null, topReps: '', volume: 0.0, bestReps: 0, sets: 0);
+            final heavier = kg != null && kg > 0 && (cur.topKg == null || kg > cur.topKg!);
+            byDay[w.date] = (
+              date: w.date,
+              e1rm: est != null && (cur.e1rm == null || est > cur.e1rm!) ? est : cur.e1rm,
+              topKg: heavier ? kg : cur.topKg,
+              topReps: heavier ? x.r.trim() : cur.topReps,
+              volume: cur.volume + (kg != null && kg > 0 ? kg * reps : 0),
+              bestReps: reps.round() > cur.bestReps ? reps.round() : cur.bestReps,
+              sets: cur.sets + 1,
+            );
+          }
+        }
+      }
+    }
+    return byDay.values.toList()..sort((a, b) => a.date.compareTo(b.date));
+  }
+
+  void toggleTracked(String key) {
+    if (!trackedExercises.remove(key)) trackedExercises.add(key);
+    _touch(bump: true);
   }
 
   /// Best estimated max per week for one competition lift in the active program.

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/calc.dart';
 import '../../core/models.dart';
+import '../../core/notify.dart';
 import '../../core/store.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -36,7 +37,18 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
 
   void _startRest(int seconds) {
     restTotal = seconds;
-    rest.value = DateTime.now().add(Duration(seconds: seconds));
+    _setRestEnd(DateTime.now().add(Duration(seconds: seconds)));
+  }
+
+  /// Moves the rest end (null = no rest) and the "rest over" notification with it,
+  /// so the alert still arrives when the phone is locked or the app is in the background.
+  void _setRestEnd(DateTime? end) {
+    rest.value = end;
+    if (end == null) {
+      Notifications.instance.cancelRest();
+    } else {
+      Notifications.instance.scheduleRest(StoreScope.read(context), end);
+    }
   }
 
   @override
@@ -51,6 +63,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   @override
   void dispose() {
     _tick?.cancel();
+    // Leaving the workout ends its rest timer, so the alert goes too.
+    if (rest.value != null) Notifications.instance.cancelRest();
     rest.dispose();
     super.dispose();
   }
@@ -100,13 +114,13 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                 onAdjust: (sec) {
                   final next = end.add(Duration(seconds: sec));
                   if (next.isBefore(DateTime.now())) {
-                    rest.value = null;
+                    _setRestEnd(null);
                   } else {
                     restTotal += sec;
-                    rest.value = next;
+                    _setRestEnd(next);
                   }
                 },
-                onClose: () => rest.value = null,
+                onClose: () => _setRestEnd(null),
               ),
       ),
       body: GestureDetector(
@@ -482,7 +496,7 @@ class ExerciseLogBlock extends StatelessWidget {
                   SizedBox(width: showVideo ? 68 : 36),
                 ]),
                 const SizedBox(height: 4),
-                for (var i = 0; i < n; i++)
+                for (var i = 0; i < n; i++) ...[
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
                     child: Builder(builder: (context) {
@@ -527,6 +541,9 @@ class ExerciseLogBlock extends StatelessWidget {
                       ]);
                     }),
                   ),
+                  if (store.nextSetSuggestion(workout, s, i) case final tip?)
+                    _NextSetTip(workoutId: workout.id, slotId: s.id, tip: tip),
+                ],
                 const SizedBox(height: 2),
                 Wrap(spacing: 8, runSpacing: 6, children: [
                   OutlinedButton(
@@ -616,6 +633,66 @@ class ExerciseLogBlock extends StatelessWidget {
       ),
     );
     if (ok == true) store.removeExercise(workout.id, slot.id, laterWeeks: alsoLater);
+  }
+}
+
+/// "That felt harder than planned": offers a lighter (or heavier) next set.
+class _NextSetTip extends StatelessWidget {
+  final String workoutId;
+  final String slotId;
+  final SetSuggestion tip;
+  const _NextSetTip({required this.workoutId, required this.slotId, required this.tip});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = StoreScope.read(context);
+    final p = Palette.of(context);
+    final lighter = tip.kg < tip.current;
+    final color = lighter ? p.warn : p.ok;
+    final pct = (tip.pct.abs() * 100).toStringAsFixed(tip.pct.abs() * 100 % 1 == 0 ? 0 : 1);
+    final why = tip.reason == 'missed'
+        ? tr(context, 'Missed set.')
+        : tr(context, 'RPE {rpe}, planned {target}.', {'rpe': tip.rpe, 'target': tip.target});
+    final what = lighter
+        ? tr(context, 'Next set {kg} kg (about {pct}% lighter)?', {'kg': fmt(tip.kg), 'pct': pct})
+        : tr(context, 'Next set {kg} kg (about {pct}% heavier)?', {'kg': fmt(tip.kg), 'pct': pct});
+    return FadeInUp(
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsetsDirectional.fromSTEB(10, 6, 4, 6),
+        decoration: BoxDecoration(
+          color: color.withAlpha(22),
+          border: Border.all(color: color.withAlpha(110)),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(children: [
+          Icon(lighter ? Icons.trending_down : Icons.trending_up, size: 18, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text.rich(
+              TextSpan(children: [
+                TextSpan(text: '$why ', style: TextStyle(color: p.muted)),
+                TextSpan(text: what, style: const TextStyle(fontWeight: FontWeight.w700)),
+              ]),
+              style: const TextStyle(fontSize: 12.5, fontFeatures: kTabular),
+            ),
+          ),
+          TextButton(
+            onPressed: () {
+              FocusScope.of(context).unfocus();
+              store.useSetSuggestion(workoutId, slotId, tip);
+            },
+            child: const T('Use'),
+          ),
+          IconButton(
+            tooltip: tr(context, 'Keep the plan'),
+            visualDensity: VisualDensity.compact,
+            icon: Icon(Icons.close, size: 18, color: p.muted),
+            onPressed: () => store.dismissSetSuggestion(workoutId, slotId, tip.next),
+          ),
+        ]),
+      ),
+    );
   }
 }
 

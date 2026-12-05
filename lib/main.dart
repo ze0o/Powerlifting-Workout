@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/cloud.dart';
 import 'core/calc.dart';
+import 'core/notify.dart';
 import 'core/store.dart';
 import 'l10n/l10n.dart';
 import 'ui/screens/athlete_screen.dart';
@@ -23,8 +26,24 @@ void main() {
   final cloud = CloudSync(store);
   runApp(MeetPrepApp(store: store, cloud: cloud));
   // After loading, delete clips no set points to any more (removed sets or workouts).
-  store.load().then((_) => cleanOrphanVideos(store));
+  store.load().then((_) {
+    cleanOrphanVideos(store);
+    _keepRemindersInSync(store);
+  });
   cloud.init();
+}
+
+/// Rebuilds reminders a moment after the data changes (dates, finished workouts, meets).
+void _keepRemindersInSync(AppStore store) {
+  if (!Notifications.supported) return;
+  Timer? wait;
+  void later() {
+    wait?.cancel();
+    wait = Timer(const Duration(seconds: 2), () => Notifications.instance.sync(store));
+  }
+
+  store.addListener(later);
+  Notifications.instance.sync(store, force: true);
 }
 
 class MeetPrepApp extends StatefulWidget {
@@ -58,6 +77,8 @@ class _MeetPrepAppState extends State<MeetPrepApp> with WidgetsBindingObserver {
     } else if (state == AppLifecycleState.resumed) {
       // New comments or programs from a coach may be waiting.
       widget.cloud.refreshCoach();
+      // A new day may have started: drop reminders that already passed.
+      Notifications.instance.sync(widget.store);
     }
   }
 

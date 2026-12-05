@@ -9,6 +9,7 @@ import '../../core/store.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'program_picker.dart';
+import 'share_cards.dart';
 import 'coach_screen.dart';
 import 'workout_screen.dart';
 import '../../l10n/l10n.dart';
@@ -65,6 +66,7 @@ class ProgramScreen extends StatelessWidget {
                   const PopupMenuItem(value: 'add', child: T('Add workout')),
                   PopupMenuItem(value: 'copy', enabled: w < prog.weeks, child: Text(tr(context, 'Copy this week to week {n}', {'n': w + 1}))),
                   const PopupMenuItem(value: 'checkin', child: T('Weekly check-in')),
+                  const PopupMenuItem(value: 'share', child: T('Share week summary')),
                   if (!store.readOnly) const PopupMenuItem(value: 'start', child: T('Change start date')),
                 ],
               ),
@@ -139,6 +141,8 @@ class ProgramScreen extends StatelessWidget {
       if (context.mounted) toast(context, 'Copied $n workout${n == 1 ? '' : 's'} to week ${w + 1}.');
     } else if (v == 'checkin') {
       await showCheckinSheet(context);
+    } else if (v == 'share') {
+      await shareWeek(context, w);
     } else if (v == 'start') {
       final prog = store.active;
       if (prog == null) return;

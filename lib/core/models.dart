@@ -691,6 +691,28 @@ class GymPrefs {
   }
 }
 
+/// Which reminders this phone shows. Off until the lifter turns them on,
+/// because Android asks for permission the first time.
+class NotifyPrefs {
+  bool workouts; // "Squat day today" on training days
+  bool meet; // countdown: 7 days, weigh-in in 3 days, tomorrow, meet day
+  bool rest; // "Rest over" when the app is in the background
+  int minuteOfDay; // when workout and meet reminders arrive, e.g. 8:00 = 480
+
+  NotifyPrefs({this.workouts = false, this.meet = false, this.rest = false, this.minuteOfDay = 8 * 60});
+
+  bool get any => workouts || meet || rest;
+
+  Map<String, dynamic> toJson() => {'workouts': workouts, 'meet': meet, 'rest': rest, 'at': minuteOfDay};
+
+  factory NotifyPrefs.fromJson(Map<dynamic, dynamic> j) => NotifyPrefs(
+        workouts: j['workouts'] == true,
+        meet: j['meet'] == true,
+        rest: j['rest'] == true,
+        minuteOfDay: (ji(j['at']) ?? 8 * 60).clamp(0, 24 * 60 - 1).toInt(),
+      );
+}
+
 // ---------- competition ----------
 
 /// One attempt on the platform: the weight and the three referee lights
